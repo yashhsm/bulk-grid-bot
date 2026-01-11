@@ -1,0 +1,1419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BULK GRID | Trading Terminal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700;800&family=Orbitron:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg-void: #05080a;
+      --bg-primary: #0a0d10;
+      --bg-elevated: #0f1318;
+      --bg-surface: #141a21;
+
+      --border-dim: #1a2129;
+      --border-subtle: #242d38;
+      --border-accent: #2d3a47;
+
+      --text-primary: #e8edf3;
+      --text-secondary: #8b99a8;
+      --text-muted: #4a5768;
+
+      --neon-green: #00ff88;
+      --neon-green-dim: #00cc6a;
+      --neon-green-glow: rgba(0, 255, 136, 0.4);
+
+      --neon-red: #ff3366;
+      --neon-red-dim: #cc2952;
+      --neon-red-glow: rgba(255, 51, 102, 0.4);
+
+      --neon-cyan: #00d4ff;
+      --neon-cyan-dim: #00a8cc;
+      --neon-cyan-glow: rgba(0, 212, 255, 0.3);
+
+      --neon-amber: #ffaa00;
+      --neon-amber-glow: rgba(255, 170, 0, 0.3);
+
+      --gradient-green: linear-gradient(135deg, #00ff88 0%, #00cc6a 100%);
+      --gradient-red: linear-gradient(135deg, #ff3366 0%, #cc2952 100%);
+      --gradient-cyan: linear-gradient(135deg, #00d4ff 0%, #0088aa 100%);
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    html {
+      font-size: 14px;
+    }
+
+    body {
+      font-family: 'JetBrains Mono', monospace;
+      background: var(--bg-void);
+      color: var(--text-primary);
+      min-height: 100vh;
+      overflow-x: hidden;
+      position: relative;
+    }
+
+    /* Scanline overlay */
+    body::before {
+      content: '';
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 2px,
+        rgba(0, 0, 0, 0.15) 2px,
+        rgba(0, 0, 0, 0.15) 4px
+      );
+      pointer-events: none;
+      z-index: 10000;
+    }
+
+    /* Vignette effect */
+    body::after {
+      content: '';
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: radial-gradient(ellipse at center, transparent 0%, rgba(0,0,0,0.4) 100%);
+      pointer-events: none;
+      z-index: 9999;
+    }
+
+    /* Noise texture */
+    .noise-layer {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      opacity: 0.03;
+      pointer-events: none;
+      z-index: 9998;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+    }
+
+    .app-container {
+      max-width: 1600px;
+      margin: 0 auto;
+      padding: 20px;
+      position: relative;
+      z-index: 1;
+    }
+
+    /* ===== HEADER ===== */
+    .terminal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 24px 32px;
+      background: var(--bg-primary);
+      border: 1px solid var(--border-dim);
+      margin-bottom: 20px;
+      position: relative;
+      clip-path: polygon(0 0, calc(100% - 20px) 0, 100% 20px, 100% 100%, 20px 100%, 0 calc(100% - 20px));
+    }
+
+    .terminal-header::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, var(--neon-cyan), transparent);
+      opacity: 0.6;
+    }
+
+    .header-brand {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+    }
+
+    .brand-logo {
+      width: 48px;
+      height: 48px;
+      background: var(--gradient-cyan);
+      clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+
+    .brand-logo::after {
+      content: '◈';
+      font-size: 20px;
+      color: var(--bg-void);
+    }
+
+    .brand-text h1 {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 1.6rem;
+      font-weight: 800;
+      letter-spacing: 4px;
+      background: linear-gradient(90deg, var(--text-primary), var(--neon-cyan));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      text-shadow: 0 0 40px var(--neon-cyan-glow);
+    }
+
+    .brand-text .tagline {
+      font-size: 0.7rem;
+      color: var(--text-muted);
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      margin-top: 4px;
+    }
+
+    .header-status {
+      display: flex;
+      align-items: center;
+      gap: 32px;
+    }
+
+    .status-block {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 4px;
+    }
+
+    .status-label {
+      font-size: 0.65rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 2px;
+    }
+
+    .status-value {
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .status-indicator {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 16px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      position: relative;
+    }
+
+    .status-dot.running {
+      background: var(--neon-green);
+      box-shadow: 0 0 12px var(--neon-green-glow), 0 0 24px var(--neon-green-glow);
+      animation: statusPulse 2s ease-in-out infinite;
+    }
+
+    .status-dot.stopped {
+      background: var(--neon-red);
+      box-shadow: 0 0 12px var(--neon-red-glow);
+    }
+
+    @keyframes statusPulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.6; transform: scale(0.9); }
+    }
+
+    .status-text {
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 2px;
+    }
+
+    .status-text.running { color: var(--neon-green); }
+    .status-text.stopped { color: var(--neon-red); }
+
+    /* ===== DASHBOARD GRID ===== */
+    .dashboard {
+      display: grid;
+      grid-template-columns: repeat(12, 1fr);
+      grid-template-rows: auto auto auto;
+      gap: 16px;
+    }
+
+    @media (max-width: 1200px) {
+      .dashboard {
+        grid-template-columns: 1fr;
+      }
+      .panel { grid-column: 1 !important; }
+    }
+
+    /* ===== PANELS ===== */
+    .panel {
+      background: var(--bg-primary);
+      border: 1px solid var(--border-dim);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .panel::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, var(--border-accent), transparent);
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--border-dim);
+      background: var(--bg-elevated);
+    }
+
+    .panel-title {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .panel-title-icon {
+      width: 6px;
+      height: 20px;
+      background: var(--neon-cyan);
+      box-shadow: 0 0 8px var(--neon-cyan-glow);
+    }
+
+    .panel-title h2 {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 0.75rem;
+      font-weight: 600;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      color: var(--text-secondary);
+    }
+
+    .panel-badge {
+      font-size: 0.6rem;
+      font-weight: 700;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      padding: 4px 12px;
+      background: var(--neon-green);
+      color: var(--bg-void);
+      animation: badgePulse 3s ease-in-out infinite;
+    }
+
+    @keyframes badgePulse {
+      0%, 100% { box-shadow: 0 0 8px var(--neon-green-glow); }
+      50% { box-shadow: 0 0 16px var(--neon-green-glow), 0 0 24px var(--neon-green-glow); }
+    }
+
+    .panel-content {
+      padding: 20px;
+    }
+
+    /* ===== STATS PANEL ===== */
+    .stats-panel {
+      grid-column: span 4;
+    }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+    }
+
+    .stat-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-dim);
+      padding: 20px;
+      position: relative;
+      overflow: hidden;
+      transition: all 0.3s ease;
+    }
+
+    .stat-card:hover {
+      border-color: var(--border-accent);
+      transform: translateY(-2px);
+    }
+
+    .stat-card::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 3px;
+      height: 100%;
+      background: var(--neon-cyan);
+      opacity: 0.5;
+    }
+
+    .stat-card.highlight::before {
+      background: var(--neon-green);
+      opacity: 1;
+      box-shadow: 0 0 12px var(--neon-green-glow);
+    }
+
+    .stat-label {
+      font-size: 0.65rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 2px;
+      margin-bottom: 8px;
+    }
+
+    .stat-value {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 1.8rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      line-height: 1;
+    }
+
+    .stat-value.positive {
+      color: var(--neon-green);
+      text-shadow: 0 0 20px var(--neon-green-glow);
+    }
+
+    .stat-value.negative {
+      color: var(--neon-red);
+      text-shadow: 0 0 20px var(--neon-red-glow);
+    }
+
+    /* ===== CONFIG PANEL ===== */
+    .config-panel {
+      grid-column: span 4;
+    }
+
+    .config-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+
+    .config-item {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-dim);
+      padding: 14px;
+      text-align: center;
+    }
+
+    .config-label {
+      font-size: 0.6rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin-bottom: 6px;
+    }
+
+    .config-value {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 1rem;
+      font-weight: 600;
+      color: var(--neon-cyan);
+    }
+
+    /* ===== PNL PANEL ===== */
+    .pnl-panel {
+      grid-column: span 4;
+    }
+
+    .pnl-display {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 30px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-dim);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .pnl-display::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: radial-gradient(ellipse at center, var(--neon-green-glow) 0%, transparent 70%);
+      opacity: 0.1;
+    }
+
+    .pnl-amount {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 3rem;
+      font-weight: 800;
+      color: var(--neon-green);
+      text-shadow: 0 0 30px var(--neon-green-glow), 0 0 60px var(--neon-green-glow);
+      position: relative;
+      z-index: 1;
+    }
+
+    .pnl-amount.negative {
+      color: var(--neon-red);
+      text-shadow: 0 0 30px var(--neon-red-glow), 0 0 60px var(--neon-red-glow);
+    }
+
+    /* ===== GRID VISUALIZATION ===== */
+    .grid-panel {
+      grid-column: span 8;
+      grid-row: span 2;
+    }
+
+    .grid-visual {
+      height: 480px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-dim);
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* Grid background pattern */
+    .grid-visual::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background-image:
+        linear-gradient(var(--border-dim) 1px, transparent 1px),
+        linear-gradient(90deg, var(--border-dim) 1px, transparent 1px);
+      background-size: 40px 40px;
+      opacity: 0.3;
+    }
+
+    .price-axis {
+      position: absolute;
+      left: 0;
+      top: 30px;
+      bottom: 30px;
+      width: 90px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 0 12px;
+      background: linear-gradient(90deg, var(--bg-elevated), transparent);
+      z-index: 5;
+    }
+
+    .price-axis-label {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 0.7rem;
+      font-weight: 500;
+      color: var(--text-muted);
+      text-align: right;
+    }
+
+    .grid-levels-container {
+      position: absolute;
+      left: 100px;
+      right: 30px;
+      top: 30px;
+      bottom: 30px;
+    }
+
+    .grid-level {
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 2px;
+      display: flex;
+      align-items: center;
+    }
+
+    .grid-line {
+      flex: 1;
+      height: 1px;
+      position: relative;
+    }
+
+    .grid-line.buy {
+      background: linear-gradient(90deg, var(--neon-green) 0%, rgba(0, 255, 136, 0.1) 100%);
+      height: 2px;
+      box-shadow: 0 0 8px var(--neon-green-glow);
+    }
+
+    .grid-line.sell {
+      background: linear-gradient(90deg, rgba(255, 51, 102, 0.1) 0%, var(--neon-red) 100%);
+      height: 2px;
+      box-shadow: 0 0 8px var(--neon-red-glow);
+    }
+
+    .grid-marker {
+      width: 14px;
+      height: 14px;
+      position: absolute;
+      clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%);
+    }
+
+    .grid-marker.buy {
+      background: var(--neon-green);
+      left: -7px;
+      box-shadow: 0 0 12px var(--neon-green-glow);
+    }
+
+    .grid-marker.sell {
+      background: var(--neon-red);
+      right: -7px;
+      box-shadow: 0 0 12px var(--neon-red-glow);
+    }
+
+    .grid-marker.filled {
+      animation: markerFilled 0.8s ease-in-out infinite;
+    }
+
+    @keyframes markerFilled {
+      0%, 100% { transform: scale(1) rotate(0deg); }
+      50% { transform: scale(1.4) rotate(45deg); }
+    }
+
+    .current-price-line {
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: var(--neon-cyan);
+      box-shadow: 0 0 20px var(--neon-cyan-glow), 0 0 40px var(--neon-cyan-glow);
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+    }
+
+    .current-price-line::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: -10px;
+      bottom: -10px;
+      background: linear-gradient(180deg, transparent, var(--neon-cyan-glow), transparent);
+      opacity: 0.3;
+    }
+
+    .current-price-label {
+      position: absolute;
+      right: -100px;
+      background: var(--neon-cyan);
+      color: var(--bg-void);
+      padding: 6px 12px;
+      font-family: 'Orbitron', sans-serif;
+      font-size: 0.75rem;
+      font-weight: 700;
+      clip-path: polygon(8px 0, 100% 0, 100% 100%, 8px 100%, 0 50%);
+    }
+
+    .grid-legend {
+      display: flex;
+      justify-content: center;
+      gap: 40px;
+      padding: 16px;
+      background: var(--bg-elevated);
+      border-top: 1px solid var(--border-dim);
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.7rem;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+
+    .legend-marker {
+      width: 20px;
+      height: 3px;
+    }
+
+    .legend-marker.buy { background: var(--neon-green); box-shadow: 0 0 8px var(--neon-green-glow); }
+    .legend-marker.sell { background: var(--neon-red); box-shadow: 0 0 8px var(--neon-red-glow); }
+    .legend-marker.price { background: var(--neon-cyan); box-shadow: 0 0 8px var(--neon-cyan-glow); }
+
+    /* ===== CHART PANEL ===== */
+    .chart-panel {
+      grid-column: span 4;
+    }
+
+    .chart-container {
+      height: 240px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-dim);
+      padding: 16px;
+      position: relative;
+    }
+
+    /* ===== ACTIVITY LOG ===== */
+    .log-panel {
+      grid-column: span 4;
+    }
+
+    .activity-log {
+      height: 240px;
+      overflow-y: auto;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-dim);
+    }
+
+    .activity-log::-webkit-scrollbar {
+      width: 4px;
+    }
+
+    .activity-log::-webkit-scrollbar-track {
+      background: var(--bg-surface);
+    }
+
+    .activity-log::-webkit-scrollbar-thumb {
+      background: var(--border-accent);
+    }
+
+    .log-entry {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border-dim);
+      font-size: 0.75rem;
+      animation: logSlideIn 0.3s ease-out;
+    }
+
+    @keyframes logSlideIn {
+      from { opacity: 0; transform: translateX(-20px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+
+    .log-time {
+      font-family: 'Orbitron', sans-serif;
+      font-size: 0.65rem;
+      color: var(--text-muted);
+      min-width: 70px;
+    }
+
+    .log-type {
+      font-size: 0.6rem;
+      font-weight: 700;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      padding: 3px 8px;
+      min-width: 50px;
+      text-align: center;
+    }
+
+    .log-type.fill {
+      background: var(--neon-green);
+      color: var(--bg-void);
+      box-shadow: 0 0 8px var(--neon-green-glow);
+    }
+
+    .log-type.order {
+      background: var(--neon-cyan);
+      color: var(--bg-void);
+    }
+
+    .log-type.cancel {
+      background: var(--neon-red);
+      color: var(--bg-void);
+    }
+
+    .log-type.adjust {
+      background: var(--neon-amber);
+      color: var(--bg-void);
+    }
+
+    .log-message {
+      color: var(--text-secondary);
+      flex: 1;
+    }
+
+    /* ===== TICKER TAPE ===== */
+    .ticker-tape {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: var(--bg-primary);
+      border-top: 1px solid var(--border-dim);
+      padding: 10px 0;
+      overflow: hidden;
+      z-index: 100;
+    }
+
+    .ticker-content {
+      display: flex;
+      gap: 60px;
+      animation: tickerScroll 30s linear infinite;
+      white-space: nowrap;
+    }
+
+    @keyframes tickerScroll {
+      0% { transform: translateX(0); }
+      100% { transform: translateX(-50%); }
+    }
+
+    .ticker-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 0.75rem;
+    }
+
+    .ticker-symbol {
+      font-family: 'Orbitron', sans-serif;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .ticker-price {
+      color: var(--neon-cyan);
+    }
+
+    .ticker-change {
+      font-weight: 600;
+    }
+
+    .ticker-change.up { color: var(--neon-green); }
+    .ticker-change.down { color: var(--neon-red); }
+
+    /* ===== CORNER DECORATIONS ===== */
+    .corner-accent {
+      position: absolute;
+      width: 20px;
+      height: 20px;
+      border: 2px solid var(--border-accent);
+      pointer-events: none;
+    }
+
+    .corner-accent.tl { top: -1px; left: -1px; border-right: none; border-bottom: none; }
+    .corner-accent.tr { top: -1px; right: -1px; border-left: none; border-bottom: none; }
+    .corner-accent.bl { bottom: -1px; left: -1px; border-right: none; border-top: none; }
+    .corner-accent.br { bottom: -1px; right: -1px; border-left: none; border-top: none; }
+
+    /* ===== RESPONSIVE ===== */
+    @media (max-width: 1200px) {
+      .terminal-header {
+        flex-direction: column;
+        gap: 20px;
+        text-align: center;
+      }
+
+      .header-status {
+        flex-wrap: wrap;
+        justify-content: center;
+      }
+
+      .status-block {
+        align-items: center;
+      }
+
+      .grid-visual {
+        height: 400px;
+      }
+
+      .config-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    /* Page padding for ticker */
+    .app-container {
+      padding-bottom: 60px;
+    }
+  </style>
+</head>
+<body>
+  <div class="noise-layer"></div>
+
+  <div class="app-container">
+    <!-- Terminal Header -->
+    <header class="terminal-header">
+      <div class="header-brand">
+        <div class="brand-logo"></div>
+        <div class="brand-text">
+          <h1>BULK GRID</h1>
+          <p class="tagline">Autonomous Trading Terminal</p>
+        </div>
+      </div>
+
+      <div class="header-status">
+        <div class="status-block">
+          <span class="status-label">Symbol</span>
+          <span class="status-value" id="symbol">BTC-USD</span>
+        </div>
+        <div class="status-block">
+          <span class="status-label">Runtime</span>
+          <span class="status-value" id="runtime">00:00:00</span>
+        </div>
+        <div class="status-indicator">
+          <div class="status-dot running" id="status-dot"></div>
+          <span class="status-text running" id="status-text">ACTIVE</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Dashboard Grid -->
+    <div class="dashboard">
+      <!-- Stats Panel -->
+      <div class="panel stats-panel">
+        <div class="panel-header">
+          <div class="panel-title">
+            <div class="panel-title-icon"></div>
+            <h2>Performance</h2>
+          </div>
+          <span class="panel-badge">Live</span>
+        </div>
+        <div class="panel-content">
+          <div class="stats-grid">
+            <div class="stat-card">
+              <div class="stat-label">Total Trades</div>
+              <div class="stat-value" id="total-trades">0</div>
+            </div>
+            <div class="stat-card highlight">
+              <div class="stat-label">Realized P&L</div>
+              <div class="stat-value positive" id="pnl">$0.00</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Buys Filled</div>
+              <div class="stat-value" id="buys-filled">0</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Sells Filled</div>
+              <div class="stat-value" id="sells-filled">0</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Config Panel -->
+      <div class="panel config-panel">
+        <div class="panel-header">
+          <div class="panel-title">
+            <div class="panel-title-icon" style="background: var(--neon-amber);"></div>
+            <h2>Grid Config</h2>
+          </div>
+        </div>
+        <div class="panel-content">
+          <div class="config-grid">
+            <div class="config-item">
+              <div class="config-label">Lower</div>
+              <div class="config-value" id="lower-bound">$60,000</div>
+            </div>
+            <div class="config-item">
+              <div class="config-label">Upper</div>
+              <div class="config-value" id="upper-bound">$70,000</div>
+            </div>
+            <div class="config-item">
+              <div class="config-label">Levels</div>
+              <div class="config-value" id="grid-levels">10</div>
+            </div>
+            <div class="config-item">
+              <div class="config-label">Capital</div>
+              <div class="config-value" id="capital">$10,000</div>
+            </div>
+            <div class="config-item">
+              <div class="config-label">Interval</div>
+              <div class="config-value" id="adjust-interval">5m</div>
+            </div>
+            <div class="config-item">
+              <div class="config-label">Resets</div>
+              <div class="config-value" id="grid-resets">0</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- P&L Display -->
+      <div class="panel pnl-panel">
+        <div class="panel-header">
+          <div class="panel-title">
+            <div class="panel-title-icon" style="background: var(--neon-green);"></div>
+            <h2>Net P&L</h2>
+          </div>
+        </div>
+        <div class="panel-content" style="padding: 0;">
+          <div class="pnl-display">
+            <div class="pnl-amount" id="pnl-large">+$0.00</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Grid Visualization -->
+      <div class="panel grid-panel">
+        <div class="panel-header">
+          <div class="panel-title">
+            <div class="panel-title-icon"></div>
+            <h2>Grid Matrix</h2>
+          </div>
+          <span style="font-family: 'Orbitron', sans-serif; font-size: 0.8rem; color: var(--neon-cyan);" id="current-price">$65,000.00</span>
+        </div>
+        <div class="grid-visual" id="grid-visual">
+          <div class="price-axis" id="price-axis"></div>
+          <div class="grid-levels-container" id="grid-levels-container"></div>
+          <div class="corner-accent tl"></div>
+          <div class="corner-accent tr"></div>
+          <div class="corner-accent bl"></div>
+          <div class="corner-accent br"></div>
+        </div>
+        <div class="grid-legend">
+          <div class="legend-item">
+            <div class="legend-marker buy"></div>
+            <span>Buy Orders</span>
+          </div>
+          <div class="legend-item">
+            <div class="legend-marker sell"></div>
+            <span>Sell Orders</span>
+          </div>
+          <div class="legend-item">
+            <div class="legend-marker price"></div>
+            <span>Current Price</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Chart Panel -->
+      <div class="panel chart-panel">
+        <div class="panel-header">
+          <div class="panel-title">
+            <div class="panel-title-icon" style="background: var(--neon-green);"></div>
+            <h2>P&L Curve</h2>
+          </div>
+        </div>
+        <div class="panel-content" style="padding: 0;">
+          <div class="chart-container">
+            <canvas id="pnl-chart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Activity Log -->
+      <div class="panel log-panel">
+        <div class="panel-header">
+          <div class="panel-title">
+            <div class="panel-title-icon" style="background: var(--neon-amber);"></div>
+            <h2>Activity</h2>
+          </div>
+        </div>
+        <div class="panel-content" style="padding: 0;">
+          <div class="activity-log" id="activity-log">
+            <div class="log-entry">
+              <span class="log-time">--:--:--</span>
+              <span class="log-type order">INIT</span>
+              <span class="log-message">Awaiting connection...</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Ticker Tape -->
+  <div class="ticker-tape">
+    <div class="ticker-content" id="ticker-content">
+      <div class="ticker-item">
+        <span class="ticker-symbol">BTC-USD</span>
+        <span class="ticker-price" id="ticker-btc">$65,000</span>
+        <span class="ticker-change up">+2.4%</span>
+      </div>
+      <div class="ticker-item">
+        <span class="ticker-symbol">ETH-USD</span>
+        <span class="ticker-price">$3,450</span>
+        <span class="ticker-change up">+1.8%</span>
+      </div>
+      <div class="ticker-item">
+        <span class="ticker-symbol">SOL-USD</span>
+        <span class="ticker-price">$142</span>
+        <span class="ticker-change down">-0.5%</span>
+      </div>
+      <div class="ticker-item">
+        <span class="ticker-symbol">GRID STATUS</span>
+        <span class="ticker-price" style="color: var(--neon-green);">ACTIVE</span>
+        <span class="ticker-change" style="color: var(--text-muted);">10 LEVELS</span>
+      </div>
+      <!-- Duplicate for seamless loop -->
+      <div class="ticker-item">
+        <span class="ticker-symbol">BTC-USD</span>
+        <span class="ticker-price">$65,000</span>
+        <span class="ticker-change up">+2.4%</span>
+      </div>
+      <div class="ticker-item">
+        <span class="ticker-symbol">ETH-USD</span>
+        <span class="ticker-price">$3,450</span>
+        <span class="ticker-change up">+1.8%</span>
+      </div>
+      <div class="ticker-item">
+        <span class="ticker-symbol">SOL-USD</span>
+        <span class="ticker-price">$142</span>
+        <span class="ticker-change down">-0.5%</span>
+      </div>
+      <div class="ticker-item">
+        <span class="ticker-symbol">GRID STATUS</span>
+        <span class="ticker-price" style="color: var(--neon-green);">ACTIVE</span>
+        <span class="ticker-change" style="color: var(--text-muted);">10 LEVELS</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ========================================
+    // DASHBOARD STATE
+    // ========================================
+    let state = {
+      isRunning: false,
+      config: {
+        symbol: 'BTC-USD',
+        lowerBound: 60000,
+        upperBound: 70000,
+        gridLevels: 10,
+        totalCapital: 10000,
+        adjustIntervalMs: 300000
+      },
+      gridLevels: [],
+      currentMidPrice: 65000,
+      stats: {
+        totalTrades: 0,
+        buysFilled: 0,
+        sellsFilled: 0,
+        realizedPnl: 0,
+        gridResets: 0,
+        startTime: Date.now()
+      }
+    };
+
+    // ========================================
+    // CHART SETUP
+    // ========================================
+    const ctx = document.getElementById('pnl-chart').getContext('2d');
+
+    // Create gradient
+    const gradient = ctx.createLinearGradient(0, 0, 0, 200);
+    gradient.addColorStop(0, 'rgba(0, 255, 136, 0.3)');
+    gradient.addColorStop(1, 'rgba(0, 255, 136, 0)');
+
+    const pnlChart = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: [],
+        datasets: [{
+          label: 'P&L',
+          data: [],
+          borderColor: '#00ff88',
+          backgroundColor: gradient,
+          fill: true,
+          tension: 0.4,
+          pointRadius: 0,
+          borderWidth: 2
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: false }
+        },
+        scales: {
+          x: {
+            display: false
+          },
+          y: {
+            grid: {
+              color: 'rgba(45, 58, 71, 0.5)',
+              drawBorder: false
+            },
+            ticks: {
+              color: '#4a5768',
+              font: { family: 'Orbitron', size: 10 },
+              callback: v => '$' + v.toFixed(0)
+            }
+          }
+        },
+        interaction: {
+          intersect: false,
+          mode: 'index'
+        }
+      }
+    });
+
+    // ========================================
+    // GRID VISUALIZATION
+    // ========================================
+    function renderGrid() {
+      const container = document.getElementById('grid-levels-container');
+      const priceAxis = document.getElementById('price-axis');
+      container.innerHTML = '';
+      priceAxis.innerHTML = '';
+
+      const { lowerBound, upperBound, gridLevels } = state.config;
+      const step = (upperBound - lowerBound) / gridLevels;
+      const containerHeight = container.parentElement.clientHeight - 60;
+
+      // Create price axis labels
+      for (let i = 0; i <= 5; i++) {
+        const price = lowerBound + (step * gridLevels * (1 - i / 5));
+        const div = document.createElement('div');
+        div.className = 'price-axis-label';
+        div.textContent = '$' + (price / 1000).toFixed(1) + 'K';
+        priceAxis.appendChild(div);
+      }
+
+      // Create grid levels
+      for (let i = 0; i <= gridLevels; i++) {
+        const price = lowerBound + (step * i);
+        const side = price < state.currentMidPrice ? 'buy' : 'sell';
+        const levelData = state.gridLevels.find(l => Math.abs(l.price - price) < 1);
+        const filled = levelData?.filled || false;
+
+        const yPos = containerHeight - (containerHeight * i / gridLevels);
+
+        const level = document.createElement('div');
+        level.className = 'grid-level';
+        level.style.top = yPos + 'px';
+
+        const line = document.createElement('div');
+        line.className = 'grid-line ' + side;
+
+        const marker = document.createElement('div');
+        marker.className = 'grid-marker ' + side + (filled ? ' filled' : '');
+
+        level.appendChild(line);
+        level.appendChild(marker);
+        container.appendChild(level);
+      }
+
+      // Current price line
+      const priceRange = upperBound - lowerBound;
+      const pricePos = (state.currentMidPrice - lowerBound) / priceRange;
+      const priceY = containerHeight - (containerHeight * pricePos);
+
+      const priceLine = document.createElement('div');
+      priceLine.className = 'current-price-line';
+      priceLine.style.top = Math.max(0, Math.min(containerHeight, priceY)) + 'px';
+
+      const priceLabel = document.createElement('span');
+      priceLabel.className = 'current-price-label';
+      priceLabel.textContent = '$' + state.currentMidPrice.toLocaleString();
+      priceLine.appendChild(priceLabel);
+
+      container.appendChild(priceLine);
+    }
+
+    // ========================================
+    // UI UPDATES
+    // ========================================
+    function updateUI() {
+      // Status
+      const statusDot = document.getElementById('status-dot');
+      const statusText = document.getElementById('status-text');
+      statusDot.className = 'status-dot ' + (state.isRunning ? 'running' : 'stopped');
+      statusText.className = 'status-text ' + (state.isRunning ? 'running' : 'stopped');
+      statusText.textContent = state.isRunning ? 'ACTIVE' : 'STOPPED';
+      document.getElementById('symbol').textContent = state.config.symbol;
+
+      // Runtime
+      const runtime = Math.floor((Date.now() - state.stats.startTime) / 1000);
+      const hours = Math.floor(runtime / 3600);
+      const mins = Math.floor((runtime % 3600) / 60);
+      const secs = runtime % 60;
+      document.getElementById('runtime').textContent =
+        `${hours.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+
+      // Stats
+      document.getElementById('total-trades').textContent = state.stats.totalTrades;
+      document.getElementById('buys-filled').textContent = state.stats.buysFilled;
+      document.getElementById('sells-filled').textContent = state.stats.sellsFilled;
+
+      const pnl = state.stats.realizedPnl;
+      const pnlEl = document.getElementById('pnl');
+      const pnlLargeEl = document.getElementById('pnl-large');
+      const pnlFormatted = (pnl >= 0 ? '+' : '') + '$' + pnl.toFixed(2);
+
+      pnlEl.textContent = '$' + pnl.toFixed(2);
+      pnlEl.className = 'stat-value ' + (pnl >= 0 ? 'positive' : 'negative');
+
+      pnlLargeEl.textContent = pnlFormatted;
+      pnlLargeEl.className = 'pnl-amount' + (pnl < 0 ? ' negative' : '');
+
+      // Config
+      document.getElementById('lower-bound').textContent = '$' + (state.config.lowerBound / 1000).toFixed(0) + 'K';
+      document.getElementById('upper-bound').textContent = '$' + (state.config.upperBound / 1000).toFixed(0) + 'K';
+      document.getElementById('grid-levels').textContent = state.config.gridLevels;
+      document.getElementById('capital').textContent = '$' + (state.config.totalCapital / 1000).toFixed(0) + 'K';
+      document.getElementById('adjust-interval').textContent = (state.config.adjustIntervalMs / 60000) + 'm';
+      document.getElementById('grid-resets').textContent = state.stats.gridResets;
+
+      // Current price
+      document.getElementById('current-price').textContent = '$' + state.currentMidPrice.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+      document.getElementById('ticker-btc').textContent = '$' + state.currentMidPrice.toLocaleString();
+
+      // Render grid
+      renderGrid();
+    }
+
+    function addLogEntry(type, message) {
+      const now = new Date();
+      const time = now.toTimeString().split(' ')[0];
+
+      const log = document.getElementById('activity-log');
+      const entry = document.createElement('div');
+      entry.className = 'log-entry';
+      entry.innerHTML = `
+        <span class="log-time">${time}</span>
+        <span class="log-type ${type}">${type.toUpperCase()}</span>
+        <span class="log-message">${message}</span>
+      `;
+
+      log.insertBefore(entry, log.firstChild);
+
+      // Keep only last 50 entries
+      while (log.children.length > 50) {
+        log.removeChild(log.lastChild);
+      }
+    }
+
+    function updateChart() {
+      const now = new Date();
+      const label = now.toTimeString().split(' ')[0];
+
+      pnlChart.data.labels.push(label);
+      pnlChart.data.datasets[0].data.push(state.stats.realizedPnl);
+
+      // Keep only last 30 points
+      if (pnlChart.data.labels.length > 30) {
+        pnlChart.data.labels.shift();
+        pnlChart.data.datasets[0].data.shift();
+      }
+
+      // Update gradient based on P&L
+      const gradient = ctx.createLinearGradient(0, 0, 0, 200);
+      if (state.stats.realizedPnl >= 0) {
+        gradient.addColorStop(0, 'rgba(0, 255, 136, 0.3)');
+        gradient.addColorStop(1, 'rgba(0, 255, 136, 0)');
+        pnlChart.data.datasets[0].borderColor = '#00ff88';
+      } else {
+        gradient.addColorStop(0, 'rgba(255, 51, 102, 0.3)');
+        gradient.addColorStop(1, 'rgba(255, 51, 102, 0)');
+        pnlChart.data.datasets[0].borderColor = '#ff3366';
+      }
+      pnlChart.data.datasets[0].backgroundColor = gradient;
+
+      pnlChart.update('none');
+    }
+
+    // ========================================
+    // WEBSOCKET CONNECTION
+    // ========================================
+    function connectToBot() {
+      // For demo, simulate updates
+      simulateUpdates();
+    }
+
+    // ========================================
+    // SIMULATION
+    // ========================================
+    function simulateUpdates() {
+      state.isRunning = true;
+      state.stats.startTime = Date.now();
+
+      // Generate initial grid levels
+      const step = (state.config.upperBound - state.config.lowerBound) / state.config.gridLevels;
+      for (let i = 0; i <= state.config.gridLevels; i++) {
+        const price = state.config.lowerBound + (step * i);
+        state.gridLevels.push({
+          price,
+          side: price < state.currentMidPrice ? 'buy' : 'sell',
+          size: (state.config.totalCapital / state.config.gridLevels) / price,
+          filled: false
+        });
+      }
+
+      addLogEntry('order', 'Grid initialized — 10 levels deployed');
+      updateUI();
+      updateChart();
+
+      // Simulate price movements and fills
+      setInterval(() => {
+        // Random price movement
+        const movement = (Math.random() - 0.5) * 200;
+        state.currentMidPrice = Math.max(
+          state.config.lowerBound,
+          Math.min(state.config.upperBound, state.currentMidPrice + movement)
+        );
+
+        // Random fills
+        if (Math.random() > 0.7) {
+          const side = Math.random() > 0.5 ? 'buy' : 'sell';
+          const nearestLevel = state.gridLevels.find(l =>
+            l.side === side && !l.filled && Math.abs(l.price - state.currentMidPrice) < 500
+          );
+
+          if (nearestLevel) {
+            nearestLevel.filled = true;
+            state.stats.totalTrades++;
+            if (side === 'buy') {
+              state.stats.buysFilled++;
+            } else {
+              state.stats.sellsFilled++;
+            }
+
+            const gridProfit = (state.config.upperBound - state.config.lowerBound) /
+              state.config.gridLevels * nearestLevel.size * 0.5;
+            state.stats.realizedPnl += gridProfit;
+
+            addLogEntry('fill', `${side.toUpperCase()} @ $${nearestLevel.price.toLocaleString()}`);
+
+            // Reset filled after some time
+            setTimeout(() => {
+              nearestLevel.filled = false;
+              addLogEntry('order', `${side.toUpperCase()} placed @ $${nearestLevel.price.toLocaleString()}`);
+            }, 3000);
+          }
+        }
+
+        updateUI();
+      }, 1000);
+
+      // Update chart every 5 seconds
+      setInterval(updateChart, 5000);
+
+      // Simulate occasional grid resets
+      setInterval(() => {
+        if (Math.random() > 0.9) {
+          state.stats.gridResets++;
+          addLogEntry('adjust', 'Grid recentered — volatility threshold');
+        }
+      }, 30000);
+    }
+
+    // ========================================
+    // INIT
+    // ========================================
+    window.addEventListener('load', () => {
+      connectToBot();
+    });
+
+    window.addEventListener('resize', renderGrid);
+  </script>
+</body>
+</html>
